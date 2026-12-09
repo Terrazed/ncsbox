@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ncsbox
+GenericName=NCS agent sandboxes
+Comment=Sandboxed Claude Code agents for nRF Connect SDK apps on real Nordic hardware
+Exec=@EXEC@
+Icon=ncsbox
+Terminal=false
+Categories=Development;Electronics;
+Keywords=nordic;ncs;zephyr;claude;sandbox;docker;
+StartupWMClass=ncsbox

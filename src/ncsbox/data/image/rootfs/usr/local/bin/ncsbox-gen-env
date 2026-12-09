@@ -1,0 +1,93 @@
+#!/usr/bin/python3 -I
+"""Generate the shell environment for one NCS version from its toolchain bundle.
+
+Usage: ncsbox-gen-env <toolchain_dir> <ncs_dir> <out_dir>
+
+Writes:
+  <out_dir>/env.sh   exported globally: PATH (shim dir first), ZEPHYR_* vars
+  <out_dir>/bin/*    one shim per toolchain executable
+
+Why shims: the bundle's environment.json sets LD_LIBRARY_PATH, PYTHONHOME,
+PYTHONPATH, GIT_EXEC_PATH, PERL5LIB, ... Exported globally these break system
+tools (curl, the /opt/ncsbox-tools venv, system git). Each shim sets them only
+for the toolchain process it launches (and that process's children, e.g. cmake
+-> python), then execs the real binary.
+
+The bundle's own nrfutil (nrfutil/bin, NRFUTIL_HOME) is dropped: the toolchain
+is mounted read-only and the image ships its own nrfutil.
+"""
+import json
+import os
+import shlex
+import sys
+from pathlib import Path
+
+GEN_VERSION = 2
+SKIP_KEYS = {"NRFUTIL_HOME"}
+SKIP_PATHS = {"nrfutil/bin"}
+GLOBAL_KEYS = {"ZEPHYR_TOOLCHAIN_VARIANT", "ZEPHYR_SDK_INSTALL_DIR"}
+
+
+def main() -> int:
+    tc, ncs, out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+    spec = json.loads((tc / "environment.json").read_text())
+    global_lines: list[str] = []
+    shim_lines: list[str] = []
+    path_dirs: list[Path] = []
+    for e in spec["env_vars"]:
+        key = e["key"]
+        if key in SKIP_KEYS:
+            continue
+        if e["type"] == "string":
+            value = e["value"]
+            prepend = False
+        else:
+            vals = [tc / v for v in e["values"] if v not in SKIP_PATHS]
+            if key == "PATH":
+                path_dirs = vals
+                continue
+            value = ":".join(map(str, vals))
+            prepend = e.get("existing_value_treatment") == "prepend_to"
+        if key in GLOBAL_KEYS:
+            global_lines.append(f"export {key}={shlex.quote(value)}")
+        elif prepend:
+            first = shlex.quote(value.split(":")[0])
+            shim_lines.append(
+                f'case ":${{{key}:-}}:" in *:{first}:*) ;; '
+                f'*) export {key}={shlex.quote(value)}"${{{key}:+:${key}}}";; esac')
+        else:
+            shim_lines.append(f"export {key}={shlex.quote(value)}")
+
+    bindir = out / "bin"
+    tmp = out.with_name(out.name + ".tmp")
+    (tmp / "bin").mkdir(parents=True, exist_ok=True)
+    header = "#!/bin/sh\n" + "\n".join(shim_lines) + "\n"
+    seen: set[str] = set()
+    for d in path_dirs:  # first directory wins, like PATH lookup
+        if not d.is_dir():
+            continue
+        for f in sorted(d.iterdir()):
+            if f.name in seen or not f.is_file() or not os.access(f, os.X_OK):
+                continue
+            seen.add(f.name)
+            shim = tmp / "bin" / f.name
+            shim.write_text(header + f'exec {shlex.quote(str(f))} "$@"\n')
+            shim.chmod(0o755)
+    global_lines += [
+        f"export NCSBOX_GEN_VERSION={GEN_VERSION}",
+        f'export PATH={shlex.quote(str(bindir))}"${{PATH:+:$PATH}}"',
+        f"export ZEPHYR_BASE={shlex.quote(str(ncs / 'zephyr'))}",
+        f"export NCSBOX_NCS_DIR={shlex.quote(str(ncs))}",
+        f"export NCSBOX_TOOLCHAIN_DIR={shlex.quote(str(tc))}",
+    ]
+    (tmp / "env.sh").write_text("\n".join(global_lines) + "\n")
+    if out.exists():
+        import shutil
+        shutil.rmtree(out)
+    tmp.rename(out)
+    print(f"{len(seen)} shims -> {bindir}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

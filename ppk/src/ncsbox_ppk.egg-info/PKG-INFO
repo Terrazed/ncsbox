@@ -1,0 +1,9 @@
+Metadata-Version: 2.4
+Name: ncsbox-ppk
+Version: 0.1.0
+Summary: ppk: PPK2 measurement CLI for ncsbox sandboxes (policy-enforced)
+Requires-Python: >=3.10
+Requires-Dist: ppk2-api>=0.9
+Requires-Dist: pyserial>=3.5
+Requires-Dist: numpy>=1.26
+Requires-Dist: matplotlib>=3.8

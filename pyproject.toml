@@ -1,0 +1,73 @@
+[project]
+name = "ncsbox"
+version = "0.1.0"
+description = "Sandbox manager for Claude Code agents working on Nordic NCS projects with physical DKs"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "docker>=7.1",
+    "pydantic>=2.9",
+    "pyudev>=0.24",
+    "typer>=0.15",
+    "keyring>=25",
+    "jinja2>=3.1",
+    "markdown>=3.7",
+]
+
+[project.optional-dependencies]
+gui = ["PySide6>=6.8", "numpy>=1.26", "matplotlib>=3.8"]
+
+[project.scripts]
+ncsbox = "ncsbox.cli.main:run"
+ncsbox-gui = "ncsbox.gui.app:main"
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.8", "mypy>=1.13", "types-docker", "ncsbox-ppk"]
+
+[tool.uv.sources]
+ncsbox-ppk = { path = "ppk", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ncsbox"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"ppk" = "ncsbox/data/ppk"
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "ppk/tests"]
+markers = ["integration: needs a real Docker daemon (opt-in: pytest -m integration)"]
+addopts = "-m 'not integration'"
+pythonpath = ["ppk/src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["spikes", "src/ncsbox/data/image/rootfs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src/ncsbox", "ppk/src"]
+ignore_missing_imports = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = "ncsbox.core.*"
+strict = true
+
+[[tool.mypy.overrides]]
+# PySide6 stubs mark every item/widget getter Optional; checked at runtime by the GUI smoke tests instead.
+module = "ncsbox.gui.*"
+disable_error_code = ["union-attr", "func-returns-value"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["RUF059"]
+"ppk/tests/**" = ["RUF059"]
+"src/ncsbox/core/render.py" = ["E501"]

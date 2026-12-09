@@ -1,0 +1,15 @@
+#!/bin/bash
+# Usage: ncs-use [<version>]   — list or switch the active NCS version.
+set -euo pipefail
+st="$HOME/.ncsbox"
+if [ $# -eq 0 ]; then
+    cur=$(cat "$st/active_ncs" 2>/dev/null || true)
+    for d in /opt/ncs/*/; do v=$(basename "$d"); [ "$v" = toolchains ] && continue
+        [ "$v" = "$cur" ] && echo "* $v" || echo "  $v"; done
+    exit 0
+fi
+v="$1"
+[ -d "/opt/ncs/$v/zephyr" ] || { echo "NCS $v is not mounted. Available:" >&2; "$0" >&2; exit 1; }
+[ -s "$st/toolchains/$v" ] || { echo "No toolchain recorded for $v" >&2; exit 1; }
+echo "$v" > "$st/active_ncs"
+echo "Active NCS: $v (new shells and commands pick it up; in an interactive shell run: . /etc/profile.d/ncs.sh)"

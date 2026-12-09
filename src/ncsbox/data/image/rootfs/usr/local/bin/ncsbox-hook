@@ -1,0 +1,32 @@
+#!/usr/bin/python3 -I
+"""Claude Code hook: append one compact JSON line per event to ~/.ncsbox/events.jsonl.
+
+Never blocks or fails the agent: any error is swallowed and exit code is 0.
+"""
+import json, os, sys, time
+try:
+    ev = json.load(sys.stdin)
+    ti = ev.get("tool_input") or {}
+    summary = ti.get("command") or ti.get("file_path") or ti.get("pattern") or ti.get("description") \
+        or ev.get("prompt") or ev.get("message") or ""
+    rec = {"ts": time.time(), "event": ev.get("hook_event_name"), "session": ev.get("session_id"),
+           "tool": ev.get("tool_name"), "summary": str(summary)[:300]}
+    name = ev.get("hook_event_name")
+    if name == "PostToolUse":
+        tr = ev.get("tool_response")
+        rec["ok"] = not (isinstance(tr, dict) and (tr.get("is_error") or tr.get("interrupted")))
+    elif name == "PostToolUseFailure":
+        rec["ok"] = False
+        rec["error"] = str(ev.get("error", ""))[:300]
+    elif name == "Notification":
+        rec["ntype"] = ev.get("notification_type")  # idle_prompt | permission_prompt | ...
+    elif name == "StopFailure":
+        rec["error"] = str(ev.get("error") or ev.get("reason") or "")[:300]
+    if os.environ.get("NCSBOX_HOOK_RAW"):
+        rec["raw"] = ev
+    d = os.path.expanduser("~/.ncsbox"); os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "events.jsonl"), "a") as f:
+        f.write(json.dumps(rec) + "\n")
+except Exception:
+    pass
+sys.exit(0)

@@ -1,0 +1,2 @@
+[console_scripts]
+ppk = ncsbox_ppk.cli:main

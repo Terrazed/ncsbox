@@ -1,0 +1,7 @@
+src/ncsbox/data/image/*.deb
+__pycache__/
+.venv/
+spikes/run/
+spikes/*.log
+dist/
+*.ncsbox-new

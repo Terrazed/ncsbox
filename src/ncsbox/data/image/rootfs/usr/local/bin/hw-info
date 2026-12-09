@@ -1,0 +1,7 @@
+#!/bin/bash
+# Print the hardware attached to this sandbox (maintained by the ncsbox manager).
+f="$HOME/.ncsbox/devices.json"
+[ -s "$f" ] || { echo "No devices attached."; exit 0; }
+if [ "${1:-}" = "--json" ]; then cat "$f"; else jq -r '
+  .devices[] | "\(.type | ascii_upcase)  serial=\(.serial)  \(.product)\n" +
+  ( [.nodes[] | "    \(.path)\(if .link then "  -> \(.link)" else "" end)"] | join("\n") )' "$f"; fi
